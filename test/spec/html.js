@@ -1772,6 +1772,30 @@ describe("html:", () => {
       expect(fragment.querySelectorAll("style").length).toBe(1);
     });
 
+    it("keeps styles of a node value when it is removed and added again", () => {
+      const el = document.createElement("div");
+      html`<p>content</p>`.style("p { color: red }")(el, el);
+
+      const update = (value) => html`<div>${value}</div>`(fragment);
+      update(el);
+      update(null);
+      update(el);
+
+      expect(el.querySelectorAll("style").length).toBe(1);
+    });
+
+    it("adds style tag again when the last element replaces its content", () => {
+      const update = (value) =>
+        html`<div title="${value}">
+          ${html`<p innerHTML="${"content"}"></p>`.style("p { color: red }")}
+        </div>`(fragment);
+
+      update("one");
+      update("two");
+
+      expect(fragment.querySelectorAll("style").length).toBe(1);
+    });
+
     if (document.adoptedStyleSheets) {
       it("does not replace adoptedStyleSheets array when styles are equal", () => {
         const externalStyleSheet = new CSSStyleSheet();

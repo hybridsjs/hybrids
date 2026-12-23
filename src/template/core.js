@@ -161,7 +161,7 @@ function updateStyleElement(target, styles) {
   const meta = getMeta(target);
 
   if (styles) {
-    if (!meta.styleEl) {
+    if (!meta.styleEl?.parentNode) {
       meta.styleEl = globalThis.document.createElement("style");
 
       const isContent = target.nodeType === globalThis.Node.TEXT_NODE;

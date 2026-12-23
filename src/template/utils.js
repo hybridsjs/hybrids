@@ -29,8 +29,10 @@ export function removeTemplate(target) {
 
       while (node) {
         // The style element of a nested template might be placed after its content
-        const styleEl = metaMap.get(node)?.styleEl;
-        if (styleEl) styleEl.remove();
+        // (elements are skipped, as they own styles of their light DOM content)
+        if (node.nodeType === globalThis.Node.TEXT_NODE) {
+          metaMap.get(node)?.styleEl?.remove();
+        }
 
         const nextSibling = node !== endNode && node.nextSibling;
         node.parentNode.removeChild(node);
