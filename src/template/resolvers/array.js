@@ -64,6 +64,9 @@ export default function resolveArray(
   const lastIndex = value.length - 1;
   const meta = getMeta(target);
 
+  // An empty list has no range - the placeholders are already removed
+  if (!entries.length) meta.startNode = meta.endNode = undefined;
+
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index];
     let matchedEntry;
