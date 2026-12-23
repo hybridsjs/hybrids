@@ -19,10 +19,10 @@ function movePlaceholder(target, previousSibling) {
   let prevNode = target;
   let node = startNode;
   while (node) {
-    const nextNode = node.nextSibling;
+    const nextNode = node !== endNode && node.nextSibling;
     moveNode(parent, node, prevNode.nextSibling);
     prevNode = node;
-    node = nextNode !== endNode.nextSibling && nextNode;
+    node = nextNode;
   }
 }
 
@@ -106,7 +106,7 @@ export default function resolveArray(
     );
 
     if (index === 0) meta.startNode = entry.placeholder;
-    if (index === lastIndex) meta.endNode = previousSibling;
+    if (index === lastIndex) meta.endNode = entry.placeholder;
   }
 
   if (lastEntries) {
