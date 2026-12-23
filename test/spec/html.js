@@ -825,6 +825,32 @@ describe("html:", () => {
     });
   });
 
+  describe("array content expression updated to an empty array", () => {
+    // prettier-ignore
+    const render = (value) => html`<div>${value}</div>`;
+    const getContent = () => fragment.children[0].textContent;
+
+    it("clears and refills a nested array followed by another item", () => {
+      render([["a"], ["b"]])(fragment);
+
+      render([[], ["b"]])(fragment);
+      expect(getContent()).toBe("b");
+
+      render([["c", "d"], ["b"]])(fragment);
+      expect(getContent()).toBe("cdb");
+    });
+
+    it("replaces an emptied array with a value of another type", () => {
+      render(["a"])(fragment);
+
+      render([])(fragment);
+      expect(getContent()).toBe("");
+
+      render("text")(fragment);
+      expect(getContent()).toBe("text");
+    });
+  });
+
   describe("nested array content expression", () => {
     const renderItem = (item) =>
       // prettier-ignore
