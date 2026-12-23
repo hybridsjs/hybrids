@@ -1707,6 +1707,71 @@ describe("html:", () => {
       });
     });
 
+    it("removes previous styles when styles change", () => {
+      const update = (...styles) => {
+        render().style(...styles)(fragment);
+        return getComputedStyle(fragment.shadowRoot.children[0]);
+      };
+
+      expect(update("div { padding-top: 20px }").paddingTop).toBe("20px");
+      expect(update("div { color: red }").paddingTop).toBe("0px");
+
+      update("div { color: red }", "div { padding-top: 20px }");
+      expect(update("div { color: red }").paddingTop).toBe("0px");
+    });
+
+    it("keeps styles in the element when template with the same styles changes", () => {
+      const css = "div { color: red }";
+      render().style(css)(fragment, fragment);
+      html`<div>content two</div>`.style(css)(fragment, fragment);
+
+      expect(fragment.querySelectorAll("style").length).toBe(1);
+
+      html`<div>content three</div>`(fragment, fragment);
+      expect(fragment.querySelectorAll("style").length).toBe(0);
+    });
+
+    it("uses single style tag when nested template updates", () => {
+      const update = (value, ...styles) => {
+        html`<div>${html`<p>${value}</p>`.style(...styles)}</div>`(fragment);
+        return Array.from(fragment.querySelectorAll("style"));
+      };
+
+      const [styleEl] = update("one", "p { color: red }");
+
+      expect(update("two", "p { color: red }")).toEqual([styleEl]);
+      expect(update("two", "p { color: blue }")).toEqual([styleEl]);
+      expect(styleEl.textContent).toBe("p { color: blue }");
+    });
+
+    it("removes style tags with nested templates", () => {
+      const item = (id) =>
+        html`
+          <p>${id}</p>
+          <!-- comment -->
+        `.style("p { color: red }");
+      const update = (value) => {
+        html`<div>${value}</div>`(fragment);
+        return fragment.querySelectorAll("style").length;
+      };
+
+      expect(update(item(1))).toBe(1);
+      expect(update(null)).toBe(0);
+      expect(update([item(1).key(1), item(2).key(2)])).toBe(2);
+      expect(update([item(2).key(2)])).toBe(1);
+      expect(update(html`${item(1)}`)).toBe(1);
+      expect(update(html`<p></p>`)).toBe(0);
+    });
+
+    it("adds style tag to nested template with a comment at the end", () => {
+      html`<div>
+        ${html`<p></p>
+          <!-- comment -->`.style("p { color: red }")}
+      </div>`(fragment);
+
+      expect(fragment.querySelectorAll("style").length).toBe(1);
+    });
+
     if (document.adoptedStyleSheets) {
       it("does not replace adoptedStyleSheets array when styles are equal", () => {
         const externalStyleSheet = new CSSStyleSheet();

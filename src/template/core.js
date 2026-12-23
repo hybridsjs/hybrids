@@ -96,18 +96,20 @@ function beautifyTemplateLog(input, index) {
   return `${output}`;
 }
 
+function isEqualStyles(styles, prevStyles) {
+  return (
+    styles?.length === prevStyles?.length &&
+    styles?.every((s, i) => prevStyles[i] === s)
+  );
+}
+
 const styleSheetsMap = new Map();
 const prevStylesMap = new WeakMap();
 const prevStyleSheetsMap = new WeakMap();
 function updateAdoptedStylesheets(target, styles) {
   const prevStyles = prevStylesMap.get(target);
 
-  if (
-    (!prevStyles && !styles) ||
-    (styles?.length &&
-      prevStyles?.length &&
-      styles?.every((s, i) => prevStyles[i] === s))
-  ) {
+  if ((!prevStyles && !styles) || isEqualStyles(styles, prevStyles)) {
     return;
   }
 
@@ -142,10 +144,7 @@ function updateAdoptedStylesheets(target, styles) {
   }
 
   if (styleSheets) {
-    adoptedStyleSheets =
-      adoptedStyleSheets || target.adoptedStyleSheets.length
-        ? [...target.adoptedStyleSheets]
-        : [];
+    adoptedStyleSheets = adoptedStyleSheets || [...target.adoptedStyleSheets];
 
     for (const styleSheet of styleSheets) {
       adoptedStyleSheets.push(styleSheet);
@@ -158,32 +157,32 @@ function updateAdoptedStylesheets(target, styles) {
   prevStyleSheetsMap.set(target, styleSheets);
 }
 
-const styleElementMap = new WeakMap();
 function updateStyleElement(target, styles) {
-  let styleEl = styleElementMap.get(target);
+  const meta = getMeta(target);
 
   if (styles) {
-    const prevStyles = prevStylesMap.get(target);
-    if (prevStyles && styles.every((s, i) => prevStyles[i] === s)) return;
+    if (!meta.styleEl) {
+      meta.styleEl = globalThis.document.createElement("style");
 
-    if (!styleEl || styleEl.parentNode !== target) {
-      styleEl = globalThis.document.createElement("style");
-      styleElementMap.set(target, styleEl);
-
-      target = getTemplateEnd(target);
-      if (target.nodeType === globalThis.Node.TEXT_NODE) {
-        target.parentNode.insertBefore(styleEl, target.nextSibling);
+      const isContent = target.nodeType === globalThis.Node.TEXT_NODE;
+      if (
+        isContent &&
+        meta.endNode?.nodeType !== globalThis.Node.ELEMENT_NODE
+      ) {
+        const endNode = getTemplateEnd(target);
+        endNode.parentNode.insertBefore(meta.styleEl, endNode.nextSibling);
       } else {
-        target.appendChild(styleEl);
+        (isContent ? meta.endNode : target).appendChild(meta.styleEl);
       }
+    } else if (isEqualStyles(styles, meta.styles)) {
+      return;
     }
 
-    styleEl.textContent = styles.join("\n/*------*/\n");
-
-    prevStylesMap.set(target, styles);
-  } else if (styleEl) {
-    styleEl.parentNode.removeChild(styleEl);
-    styleElementMap.set(target, null);
+    meta.styleEl.textContent = styles.join("\n/*------*/\n");
+    meta.styles = styles;
+  } else if (meta.styleEl) {
+    meta.styleEl.remove();
+    meta.styleEl = undefined;
   }
 }
 
@@ -517,8 +516,6 @@ export function compileTemplate(rawParts, isSVG, isMsg, useLayout) {
       meta.markers = markers;
 
       if (target.nodeType === globalThis.Node.TEXT_NODE) {
-        updateStyleElement(target);
-
         meta.startNode = fragment.childNodes[0];
         meta.endNode = fragment.childNodes[fragment.childNodes.length - 1];
 
