@@ -702,6 +702,129 @@ describe("html:", () => {
     });
   });
 
+  describe("array content expression with siblings after the list", () => {
+    it("does not move siblings when items are reordered", () => {
+      const connected = jasmine.createSpy("connected");
+
+      if (!customElements.get("test-html-list-sibling")) {
+        customElements.define(
+          "test-html-list-sibling",
+          class extends HTMLElement {
+            connectedCallback() {
+              this.onconnected?.();
+            }
+          },
+        );
+      }
+
+      const render = (items) => html`
+        <div>
+          ${items.map((v) => html`<span>${v}</span>`.key(v))}
+          <test-html-list-sibling></test-html-list-sibling>
+          <test-html-list-sibling></test-html-list-sibling>
+        </div>
+      `;
+
+      render([1, 2, 3])(fragment);
+
+      const el = fragment.children[0];
+      const siblings = Array.from(el.children).slice(3);
+      for (const sibling of siblings) sibling.onconnected = connected;
+
+      render([2, 1, 3])(fragment);
+
+      expect(getArrayValues(el)).toEqual(["2", "1", "3", "", ""]);
+      expect(Array.from(el.children).slice(3)).toEqual(siblings);
+      expect(connected).toHaveBeenCalledTimes(0);
+    });
+  });
+
+  describe("array content expression with DOM nodes", () => {
+    let a;
+    let b;
+    let c;
+
+    beforeEach(() => {
+      [a, b, c] = ["a", "b", "c"].map((text) => {
+        const el = document.createElement("span");
+        el.textContent = text;
+        return el;
+      });
+    });
+
+    // prettier-ignore
+    const render = (value) => html`<div>${value}</div><p>after</p>`;
+    const getNodes = () => Array.from(fragment.children[0].children);
+
+    it("shortens an array", () => {
+      render([a, b, c])(fragment);
+
+      render([b, c])(fragment);
+      expect(getNodes()).toEqual([b, c]);
+
+      render([c])(fragment);
+      expect(getNodes()).toEqual([c]);
+    });
+
+    it("reorders an array", () => {
+      render([a, b, c])(fragment);
+
+      for (const items of [
+        [b, a, c],
+        [c, b, a],
+        [a, c, b],
+        [b, c, a],
+      ]) {
+        render(items)(fragment);
+        expect(getNodes()).toEqual(items);
+      }
+    });
+
+    it("extends an array from the start", () => {
+      render([b, c])(fragment);
+      render([a, b, c])(fragment);
+      expect(getNodes()).toEqual([a, b, c]);
+    });
+
+    it("removes an array after reorder", () => {
+      render([a, b, c])(fragment);
+      render([c, a, b])(fragment);
+      render()(fragment);
+      expect(getNodes()).toEqual([]);
+    });
+
+    it("moves a node between reordered items with keys", () => {
+      const renderItems = (items) =>
+        // prettier-ignore
+        render(items.map(([id, node]) => html`<i>${id}</i>${node}`.key(id)));
+      const getContent = () => fragment.children[0].textContent;
+
+      renderItems([
+        [1, a],
+        [2, b],
+        [3, c],
+      ])(fragment);
+      renderItems([
+        [3, a],
+        [1, b],
+        [2, c],
+      ])(fragment);
+
+      expect(getContent()).toBe("3a1b2c");
+    });
+
+    it("keeps siblings when a node is taken from the end of a nested array", () => {
+      // prettier-ignore
+      const renderItems = (first, second) =>
+        html`<div>${first}${second}<b>last</b></div>`;
+
+      renderItems([a], [b])(fragment);
+      renderItems([b], "text")(fragment);
+
+      expect(fragment.children[0].textContent).toBe("btextlast");
+    });
+  });
+
   describe("nested array content expression", () => {
     const renderItem = (item) =>
       // prettier-ignore
