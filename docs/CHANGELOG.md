@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [9.2.3](https://github.com/hybridsjs/hybrids/compare/v9.2.2...v9.2.3) (2026-12-24)
+
+
+### Bug Fixes
+
+* **template:** clear range when a list updates to an empty array ([d765391](https://github.com/hybridsjs/hybrids/commit/d765391206f1ecbf7df8f623e15c113f6dadf940))
+* **template:** keep siblings and DOM nodes when a list updates ([eaa78e0](https://github.com/hybridsjs/hybrids/commit/eaa78e0f09babecb08766e95f286e4d2d261d1fe))
+* **template:** remove previous styles when the template updates ([#326](https://github.com/hybridsjs/hybrids/issues/326)) ([c3d02e4](https://github.com/hybridsjs/hybrids/commit/c3d02e43b2642232066e00b99ceb39d9dc789731))
+
 ### [9.2.2](https://github.com/hybridsjs/hybrids/compare/v9.2.1...v9.2.2) (2026-11-19)
 
 
