@@ -1153,16 +1153,18 @@ function connectNestedRouter(host, invalidate, options) {
   }
 
   function flush() {
+    // The nested entry is also missing for already connected host,
+    // when reconnected root router (e.g. by HMR) resets the history state
+    if (!getNestedState()[0]) {
+      const state = globalThis.history.state;
+      globalThis.history.replaceState(
+        [config.nestedRoots[0].getEntry(state[0].params), ...state.slice(1)],
+        "",
+      );
+    }
+
     resolveStack(host, getNestedState(), options);
     invalidate();
-  }
-
-  if (!getNestedState()[0]) {
-    const state = globalThis.history.state;
-    globalThis.history.replaceState(
-      [config.nestedRoots[0].getEntry(state[0].params), ...state.slice(1)],
-      "",
-    );
   }
 
   flush();
