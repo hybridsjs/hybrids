@@ -1039,9 +1039,10 @@ function setupListModel(Model, nested) {
             hashCode(String(stringId)),
           );
           if (result) {
-            result = result.map((item) =>
-              modelConfig.storage.offline.get(item),
-            );
+            // Skip models deleted from the offline cache after the list was saved
+            result = result
+              .map((item) => modelConfig.storage.offline.get(item))
+              .filter((item) => item);
             result.id = stringId;
             return result;
           }

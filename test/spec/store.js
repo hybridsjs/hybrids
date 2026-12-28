@@ -3140,6 +3140,39 @@ describe("store:", () => {
         expect(newModel.value).toBe("other value");
       });
     });
+
+    it("omits deleted models from the offline list", () => {
+      Model = {
+        id: true,
+        value: "omits deleted models",
+        [store.connect]: {
+          offline: true,
+          get: (id) => {
+            if (isOffline) throw Error("Offline");
+            return { id };
+          },
+          set: (id, values) => values,
+          list: () => {
+            if (isOffline) throw Error("Offline");
+            return [{ id: "1" }, { id: "2" }];
+          },
+        },
+      };
+
+      store.get([Model]);
+
+      return resolveRaf(() =>
+        store.set(store.get(Model, "1"), null).then(() => {
+          isOffline = true;
+          cache.invalidateAll(storeConfigs.get(Model), { clearValue: true });
+          cache.invalidateAll(storeLists.get(Model), { clearValue: true });
+
+          const list = store.get([Model]);
+          expect(store.error(list)).toBeInstanceOf(Error);
+          expect(list.map(({ id }) => id)).toEqual(["2"]);
+        }),
+      );
+    });
   });
 
   describe("observe callback", () => {
