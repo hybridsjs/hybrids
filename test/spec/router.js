@@ -1955,4 +1955,59 @@ describe("router:", () => {
       });
     });
   });
+
+  // Keep it as the last test - when it fails, the root router is never released,
+  // so no other router can be connected to the document
+  it("navigates to the nested view after HMR update", () => {
+    let NestedTwo;
+
+    // HMR runs updated modules again, so the same elements are redefined
+    function defineViews() {
+      NestedTwo = define({ tag: "test-router-hmr-nested-two" });
+
+      const NestedOne = define({
+        tag: "test-router-hmr-nested-one",
+        [router.connect]: { stack: [NestedTwo] },
+      });
+
+      const Home = define({
+        tag: "test-router-hmr-home",
+        views: router([NestedOne]),
+        render: ({ views }) => html`${views}`,
+      });
+
+      define({
+        tag: "test-router-hmr",
+        views: router([Home]),
+        render: ({ views }) => html`${views}`,
+      });
+    }
+
+    defineViews();
+    window.history.replaceState(null, "", browserUrl);
+
+    const el = document.createElement("test-router-hmr");
+    document.body.appendChild(el);
+
+    return resolveTimeout(() => {
+      router.navigate(NestedTwo);
+
+      return resolveTimeout(() => {
+        // The update clears the history only when it has more than one entry
+        expect(window.history.state.length).toBe(2);
+
+        defineViews();
+
+        return resolveTimeout(() => {
+          router.navigate(NestedTwo);
+
+          return resolveTimeout(() => {
+            expect(hybrids(el.children[0].children[0])).toBe(NestedTwo);
+
+            document.body.removeChild(el);
+          });
+        });
+      });
+    });
+  });
 });
