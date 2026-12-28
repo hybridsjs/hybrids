@@ -226,8 +226,11 @@ function setupStorage(config, options) {
               return null;
             },
         set(id, values) {
+          if (values && !config.isInstance(values)) return values;
+          const stringId = stringifyId(id);
+
           if (values) {
-            items[id] = [
+            items[stringId] = [
               getCurrentTimestamp(),
               JSON.stringify(values, function replacer(key, value) {
                 if (value === this[""]) return value;
@@ -258,7 +261,7 @@ function setupStorage(config, options) {
               }),
             ];
           } else {
-            delete items[id];
+            delete items[stringId];
           }
 
           if (!flush) {
@@ -1035,26 +1038,30 @@ function setupListModel(Model, nested) {
         threshold: modelConfig.storage.offline.threshold,
         get: (id) => {
           const stringId = stringifyId(id);
-          let result = modelConfig.storage.offline.get(
+          const ids = modelConfig.storage.offline.get(
             hashCode(String(stringId)),
           );
-          if (result) {
-            result = result.map((item) =>
-              modelConfig.storage.offline.get(item),
-            );
-            result.id = stringId;
-            return result;
-          }
+          if (!ids) return null;
 
-          return null;
+          // Skip models deleted from the offline cache after the list was saved
+          const result = ids
+            .map((item) => modelConfig.storage.offline.get(stringifyId(item)))
+            .filter((item) => item);
+
+          // An empty list would falsely suggest, that there are no models
+          if (ids.length && !result.length) return null;
+
+          result.id = stringId;
+          return result;
         },
         set: (id, values) => {
           modelConfig.storage.offline.set(
             hashCode(String(stringifyId(id))),
-            values.map((item) => {
-              modelConfig.storage.offline.set(item.id, item);
-              return item.id;
-            }),
+            values &&
+              values.map((item) => {
+                modelConfig.storage.offline.set(item.id, item);
+                return item.id;
+              }),
           );
         },
       },
