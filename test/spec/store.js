@@ -3045,6 +3045,60 @@ describe("store:", () => {
       });
     });
 
+    it("clears values when clear method is called for list definition", () => {
+      Model = {
+        id: true,
+        value: "clears values for list definition",
+        [store.connect]: {
+          offline: true,
+          get: (id) => ({ id }),
+          list: () => {
+            if (isOffline) throw Error("Offline");
+            return [{ id: "1" }];
+          },
+        },
+      };
+
+      store.get([Model]);
+
+      return resolveRaf(() => {
+        store.clear([Model]);
+        isOffline = true;
+
+        const list = store.get([Model]);
+        expect(store.error(list)).toBeInstanceOf(Error);
+        expect(store.ready(list)).toBe(false);
+      });
+    });
+
+    it("clears values when clear method is called for list instance", () => {
+      Model = {
+        id: true,
+        value: "clears values for list instance",
+        [store.connect]: {
+          offline: true,
+          get: (id) => ({ id }),
+          list: () => {
+            if (isOffline) throw Error("Offline");
+            return [{ id: "1" }];
+          },
+        },
+      };
+
+      const list = store.get([Model], "one");
+      store.get([Model], "two");
+
+      return resolveRaf(() => {
+        store.clear(list);
+
+        isOffline = true;
+        cache.invalidateAll(storeLists.get(Model), { clearValue: true });
+
+        expect(store.ready(store.get([Model], "one"))).toBe(false);
+        expect(store.ready(store.get([Model], "two"))).toBe(true);
+      });
+    });
+
     it("stores nested objects and models", () => {
       const OtherModel = {
         id: true,
@@ -3117,6 +3171,21 @@ describe("store:", () => {
       });
     });
 
+    it("sets null for the offline cache with list storage", () => {
+      Model = {
+        id: true,
+        value: "sets null list",
+        [store.connect]: {
+          get: (id) => ({ id }),
+          list: () => null,
+          offline: true,
+        },
+      };
+
+      const list = store.get([Model]);
+      expect(store.error(list).message).toContain("does not exist");
+    });
+
     it("updates cache value when model is updated", () => {
       Model = {
         id: true,
@@ -3138,6 +3207,200 @@ describe("store:", () => {
 
         const newModel = store.get(Model, 1);
         expect(newModel.value).toBe("other value");
+      });
+    });
+
+    it("omits deleted models from the offline list", () => {
+      Model = {
+        id: true,
+        value: "omits deleted models",
+        [store.connect]: {
+          offline: true,
+          get: (id) => {
+            if (isOffline) throw Error("Offline");
+            return { id };
+          },
+          set: (id, values) => values,
+          list: () => {
+            if (isOffline) throw Error("Offline");
+            return [{ id: "1" }, { id: "2" }];
+          },
+        },
+      };
+
+      store.get([Model]);
+
+      return resolveRaf(() =>
+        store.set(store.get(Model, "1"), null).then(() => {
+          isOffline = true;
+          cache.invalidateAll(storeConfigs.get(Model), { clearValue: true });
+          cache.invalidateAll(storeLists.get(Model), { clearValue: true });
+
+          const list = store.get([Model]);
+          expect(store.error(list)).toBeInstanceOf(Error);
+          expect(list.map(({ id }) => id)).toEqual(["2"]);
+        }),
+      );
+    });
+
+    it("omits the offline list when all of its models are deleted", () => {
+      Model = {
+        id: true,
+        value: "omits list without models",
+        [store.connect]: {
+          offline: true,
+          get: (id) => ({ id }),
+          list: () => {
+            if (isOffline) throw Error("Offline");
+            return [{ id: "1" }, { id: "2" }];
+          },
+        },
+      };
+
+      store.get([Model]);
+
+      return resolveRaf(() => {
+        store.clear(Model);
+
+        isOffline = true;
+        cache.invalidateAll(storeLists.get(Model), { clearValue: true });
+
+        const list = store.get([Model]);
+        expect(store.error(list)).toBeInstanceOf(Error);
+        expect(store.ready(list)).toBe(false);
+      });
+    });
+
+    it("returns an empty list from offline cache", () => {
+      Model = {
+        id: true,
+        value: "returns empty list",
+        [store.connect]: {
+          offline: true,
+          get: (id) => ({ id }),
+          list: () => {
+            if (isOffline) throw Error("Offline");
+            return [];
+          },
+        },
+      };
+
+      store.get([Model]);
+
+      return resolveRaf(() => {
+        isOffline = true;
+        cache.invalidateAll(storeLists.get(Model), { clearValue: true });
+
+        const list = store.get([Model]);
+        expect(store.error(list)).toBeInstanceOf(Error);
+        expect(store.ready(list)).toBe(true);
+        expect(list.length).toBe(0);
+      });
+    });
+
+    it("does not store listed models, which failed to load", () => {
+      Model = {
+        id: true,
+        value: "failed listed models",
+        [store.connect]: {
+          offline: true,
+          get: (id) =>
+            isOffline || id === "1"
+              ? Promise.reject(Error("Failed"))
+              : Promise.resolve({ id }),
+          list: () => {
+            if (isOffline) throw Error("Offline");
+            return ["1", "2"];
+          },
+        },
+      };
+
+      const list = store.get([Model]);
+
+      return resolveRaf(() => {
+        expect(store.ready(list[0])).toBe(false);
+        expect(store.ready(list[1])).toBe(true);
+
+        isOffline = true;
+        cache.invalidateAll(storeConfigs.get(Model), { clearValue: true });
+        cache.invalidateAll(storeLists.get(Model), { clearValue: true });
+
+        const offlineList = store.get([Model]);
+        expect(offlineList.map(({ id }) => id)).toEqual(["2"]);
+      });
+    });
+
+    it("does not store nested models, which failed to load", () => {
+      const NestedModel = {
+        id: true,
+        value: "failed nested model",
+        [store.connect]: {
+          offline: true,
+          get: () => Promise.reject(Error("Failed")),
+        },
+      };
+
+      Model = {
+        id: true,
+        nested: NestedModel,
+        [store.connect]: {
+          offline: true,
+          get: (id) => {
+            if (isOffline) throw Error("Offline");
+            return { id, nested: "1" };
+          },
+        },
+      };
+
+      store.get(Model, "1");
+
+      return resolveRaf(() => {
+        isOffline = true;
+        cache.invalidateAll(storeConfigs.get(NestedModel), {
+          clearValue: true,
+        });
+        cache.invalidateAll(storeConfigs.get(Model), { clearValue: true });
+
+        const model = store.get(Model, "1");
+        expect(store.ready(model)).toBe(true);
+        expect(store.ready(model.nested)).toBe(false);
+      });
+    });
+
+    it("stores models with object id separately", () => {
+      Model = {
+        id: true,
+        value: "object id",
+        [store.connect]: {
+          offline: true,
+          get: (id) => ({ id }),
+          set: (id, values) => values,
+          list: () => {
+            if (isOffline) throw Error("Offline");
+            return [
+              { id: { key: "1" }, value: "one" },
+              { id: { key: "2" }, value: "two" },
+              { id: { key: "3" }, value: "three" },
+            ];
+          },
+        },
+      };
+
+      store.get([Model]);
+
+      return resolveRaf(() => {
+        store.clear(store.get(Model, { key: "1" }));
+
+        return store
+          .set(store.get(Model, { key: "2" }), { value: "other" })
+          .then(() => {
+            isOffline = true;
+            cache.invalidateAll(storeConfigs.get(Model), { clearValue: true });
+            cache.invalidateAll(storeLists.get(Model), { clearValue: true });
+
+            const list = store.get([Model]);
+            expect(list.map(({ value }) => value)).toEqual(["other", "three"]);
+          });
       });
     });
   });
