@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [9.3.0](https://github.com/hybridsjs/hybrids/compare/v9.2.3...v9.3.0) (2026-12-29)
+
+
+### Features
+
+* **layout:** support complex media queries ([#333](https://github.com/hybridsjs/hybrids/issues/333)) ([a3be815](https://github.com/hybridsjs/hybrids/commit/a3be815a3e755642e9280dc731352dbdee2d96b9))
+
+
+### Bug Fixes
+
+* **router:** keep navigation on nested views working after HMR update ([#332](https://github.com/hybridsjs/hybrids/issues/332)) ([e2ea987](https://github.com/hybridsjs/hybrids/commit/e2ea98745cd4e23f574f6922fb285e4e6ff5b281))
+* **store:** handle missing models and object ids in the offline cache ([#331](https://github.com/hybridsjs/hybrids/issues/331)) ([84f6495](https://github.com/hybridsjs/hybrids/commit/84f649577117656a3adea07d2fe2c6eed3e59146))
+
 ### [9.2.3](https://github.com/hybridsjs/hybrids/compare/v9.2.2...v9.2.3) (2026-12-24)
 
 
