@@ -103,6 +103,28 @@ describe("html:", () => {
     expect(spy).toHaveBeenCalledTimes(2);
   });
 
+  it("logs template with marked expression when it throws", () => {
+    const spy = spyOn(console, "error");
+
+    expect(() =>
+      html`
+        <div>
+          <p class="${"a"}" title="${"b"}" onclick="${"wrong"}"></p>
+        </div>
+      `(fragment),
+    ).toThrow();
+
+    expect(spy).toHaveBeenCalledOnceWith(
+      [
+        "Error while updating template expression in <custom-element>:",
+        "| <div>",
+        '|   <p class="${...}" title="${...}" onclick="${...}"></p>',
+        "----------------------------------------------^^^^^^",
+        "| </div>",
+      ].join("\n"),
+    );
+  });
+
   it("clears arguments cache when template changes", () => {
     html` <div>${10}</div> `(fragment);
     html` <span>${10}</span> `(fragment);
