@@ -95,7 +95,6 @@ const rules = {
             "flex-grow": props["flex-grow"] || 1,
             "flex-basis": 0,
             "overscroll-behavior": "contain",
-            "--webkit-overflow-scrolling": "touch",
           }
         : {}),
     };
@@ -175,6 +174,16 @@ const queries = {
   "any-hover": "(any-hover: hover)",
 };
 
+// Matches a separator and a value, where separators inside of the parentheses are omitted
+const MEDIA_QUERY_REGEXP = /(^|[:|])(\(.*?\)(?=[:|]|$)|[^:|]*)/g;
+
+// Matches an empty value, a name, or an additional "@" (widths and features are left to CSS)
+const MEDIA_NAME_REGEXP = /^([a-z][^(]*)?$|@/;
+
+// Matches a place where "@" is missing (":hover" is omitted, as it is a valid selector)
+const MEDIA_MISSING_REGEXP =
+  /(^|[^\\]):+(?=[\d(]|(print|portrait|landscape|any-hover)\b)|^[^a-z\d(]?(?=[\d(])/;
+
 function dimension(value) {
   value = dimensions[value] || value;
 
@@ -243,8 +252,43 @@ export function inject(target) {
   injectedTargets.add(root);
 }
 
+function compileQuery(query) {
+  const [selectors, ...mediaQueries] = query.split("@");
+
+  const expected = selectors.replace(MEDIA_MISSING_REGEXP, "$1@");
+  if (expected !== selectors) {
+    throw TypeError(
+      `Unsupported layout selector: '${selectors}' - use '@' for media queries, eg.: layout${expected}`,
+    );
+  }
+
+  if (!mediaQueries.length) return [selectors, ""];
+
+  const mediaSelector = mediaQueries
+    .join("@")
+    .replace(MEDIA_QUERY_REGEXP, (_, separator, value) => {
+      if (!queries[value] && MEDIA_NAME_REGEXP.test(value)) {
+        throw TypeError(
+          `Unsupported layout media query: '${value}' in 'layout${query}' - ` +
+            `use ${Object.keys(queries).join(", ")}, a width with a unit, eg.: 768px, ` +
+            `or a media feature in parentheses, eg.: (min-height:1024px)`,
+        );
+      }
+
+      const result =
+        queries[value] ||
+        (value.startsWith("(") ? value : `(min-width: ${value})`);
+
+      return (separator && (separator === ":" ? ", " : " and ")) + result;
+    });
+
+  return [selectors, mediaSelector];
+}
+
 const classNames = new Map();
 export function insertRule(node, query, tokens, hostMode) {
+  const [selectors, mediaSelector] = compileQuery(query);
+
   let className = classNames.get(node);
   if (!className) {
     className = `l-${Math.random().toString(36).substr(2, 5)}`;
@@ -255,7 +299,6 @@ export function insertRule(node, query, tokens, hostMode) {
   if (!hasAdoptedStylesheets) injectedTargets = new WeakSet();
 
   const sheet = getCSSStyleSheet();
-  const [selectors, mediaQueries = ""] = query.split("@");
 
   const cssRules = Object.entries(
     tokens
@@ -282,16 +325,6 @@ export function insertRule(node, query, tokens, hostMode) {
       value !== undefined && value !== "" ? acc + `${key}: ${value};` : acc,
     "",
   );
-
-  const mediaSelector = mediaQueries
-    .split(":")
-    .map((query) =>
-      query
-        .split("|")
-        .map((q) => q && (queries[q] || `(min-width: ${q})`))
-        .join(" and "),
-    )
-    .join(", ");
 
   if (hostMode) {
     const shadowSelector = `:host(:where(.${className}-s${selectors}))`;

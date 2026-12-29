@@ -14,7 +14,7 @@
 * **Component Model** based on plain objects and pure functions
 * **Global State Management** with external storages, offline caching, relations, and more
 * **App-like Routing** based on the graph structure of views
-* **Layout Engine** making UI layouts development much faster
+* **Layout Engine** making UI layout development much faster
 * **Localization** with automatic translation of the templates content
 * **Hot Module Replacement** support without any additional configuration
 

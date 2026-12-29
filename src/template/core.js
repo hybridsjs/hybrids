@@ -75,25 +75,54 @@ function normalizeWhitespace(input, startIndent = 0) {
   return input;
 }
 
-function beautifyTemplateLog(input, index) {
-  const placeholder = getPlaceholder(index);
+function beautifyTemplateLog(input, pattern) {
+  // Null characters keep the place of the marked text, as its position changes in the output
+  if (pattern) input = input.replace(pattern, "\0$&\0");
 
-  const output = normalizeWhitespace(input)
+  return normalizeWhitespace(input)
+    .replace(PLACEHOLDER_REGEXP_ALL, "${...}")
     .split("\n")
     .filter((i) => i)
     .map((line) => {
-      const startIndex = line.indexOf(placeholder);
+      const [before, text, after] = line.split("\0");
 
-      if (startIndex > -1) {
-        return `| ${line}\n--${"-".repeat(startIndex)}${"^".repeat(6)}`;
+      if (text) {
+        return `| ${before}${text}${after}\n--${"-".repeat(before.length)}${"^".repeat(text.length)}`;
       }
 
       return `| ${line}`;
     })
-    .join("\n")
-    .replace(PLACEHOLDER_REGEXP_ALL, "${...}");
+    .join("\n");
+}
 
-  return `${output}`;
+function logLayoutError(contents, attr) {
+  let pattern;
+
+  if (attr) {
+    const [name, value] = [attr.name, attr.value].map((text) =>
+      text.replace(/\W/g, "\\$&"),
+    );
+
+    // Matches the name of the attribute only if it has exactly the same value
+    pattern = new RegExp(`${name}(?=\\s*=\\s*(["']?)${value}\\1[\\s/>])`, "i");
+  }
+
+  console.error(
+    `Error while compiling template layout:\n${beautifyTemplateLog(contents, pattern)}`,
+  );
+}
+
+function insertLayoutRule(contents, node, attr, hostMode) {
+  try {
+    if (attr.value.match(PLACEHOLDER_REGEXP_ALL)) {
+      throw Error("Layout attribute cannot contain expressions");
+    }
+
+    return layout.insertRule(node, attr.name.substr(6), attr.value, hostMode);
+  } catch (error) {
+    logLayoutError(contents, attr);
+    throw error;
+  }
 }
 
 function isEqualStyles(styles, prevStyles) {
@@ -214,26 +243,19 @@ export function compileTemplate(rawParts, isSVG, isMsg, useLayout) {
     for (const attr of Array.from(layoutTemplate.attributes)) {
       const value = attr.value.trim();
       if (value && attr.name.startsWith("layout")) {
-        if (value.match(PLACEHOLDER_REGEXP_ALL)) {
-          throw Error("Layout attribute cannot contain expressions");
-        }
-
-        hostLayout = layout.insertRule(
-          layoutTemplate,
-          attr.name.substr(6),
-          value,
-          true,
-        );
+        hostLayout = insertLayoutRule(contents, layoutTemplate, attr, true);
       }
     }
 
-    if (hostLayout !== undefined && template.content.children.length > 1) {
+    useLayout = hostLayout || layoutTemplate.hasAttribute("layout");
+
+    if (useLayout && template.content.children.length > 1) {
+      logLayoutError(contents);
       throw Error(
         "Template, which uses layout system must have only the '<template>' root element",
       );
     }
 
-    useLayout = hostLayout || layoutTemplate.hasAttribute("layout");
     template = layoutTemplate;
   }
 
@@ -387,11 +409,7 @@ export function compileTemplate(rawParts, isSVG, isMsg, useLayout) {
           const name = attr.name;
 
           if (useLayout && name.startsWith("layout") && value) {
-            if (value.match(PLACEHOLDER_REGEXP_ALL)) {
-              throw Error("Layout attribute cannot contain expressions");
-            }
-
-            const className = layout.insertRule(node, name.substr(6), value);
+            const className = insertLayoutRule(contents, node, attr);
             node.removeAttribute(name);
             node.classList.add(className);
 
@@ -457,7 +475,7 @@ export function compileTemplate(rawParts, isSVG, isMsg, useLayout) {
         .map((e) => `<${e}>`)
         .join(", ")} element${
         notDefinedElements.length > 1 ? "s" : ""
-      } found in the template:\n${beautifyTemplateLog(contents, -1)}`,
+      } found in the template:\n${beautifyTemplateLog(contents)}`,
     );
   }
 
@@ -564,7 +582,7 @@ export function compileTemplate(rawParts, isSVG, isMsg, useLayout) {
         console.error(
           `Error while updating template expression in ${stringifyElement(
             host,
-          )}:\n${beautifyTemplateLog(contents, marker.index)}`,
+          )}:\n${beautifyTemplateLog(contents, getPlaceholder(marker.index))}`,
         );
 
         throw error;

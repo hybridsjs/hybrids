@@ -22,6 +22,16 @@ describe("layout:", () => {
     ).toThrow();
   });
 
+  it("throws for more than one root element when layout attribute is empty", () => {
+    expect(() => html`<template layout><i></i></template><b></b>`(host))
+      .withContext("with sibling")
+      .toThrowError(/must have only the '<template>' root element/);
+
+    expect(() => html`<template layout><i></i></template>`(host))
+      .withContext("without sibling")
+      .not.toThrow();
+  });
+
   it("throws for unsupported rule", () => {
     expect(() => html`<template layout="test"></template>`(host)).toThrow();
   });
@@ -254,6 +264,272 @@ describe("layout:", () => {
     );
   });
 
+  it("supports media features in parentheses", () => {
+    html`
+      <template layout="row" layout@(min-height:1px)="column">
+        <div layout="row" layout@(min-height:1px)="column"></div>
+        <div layout="row" layout@(max-height:1px)="column"></div>
+        <div layout="row" layout@(min-height:calc(1px*2))="column"></div>
+      </template>
+    `(host);
+
+    const directions = [host, ...host.children].map(
+      (el) => window.getComputedStyle(el).flexDirection,
+    );
+    expect(directions).toEqual(["column", "column", "row", "column"]);
+  });
+
+  it("supports complex media queries", () => {
+    html`
+      <template layout>
+        <div layout="row" layout@portrait:landscape="column"></div>
+        <div layout="row" layout@portrait|landscape="column"></div>
+        <div layout="row" layout@print:(min-height:1px)="column"></div>
+        <div layout="row" layout@print|(min-height:1px)="column"></div>
+        <div layout="row" layout@(min-height:1px)|200px:print="column"></div>
+        <div
+          layout="row"
+          layout@(max-height:1px):(min-height:1px)="column"
+        ></div>
+      </template>
+    `(host);
+
+    const directions = Array.from(host.children).map(
+      (el) => window.getComputedStyle(el).flexDirection,
+    );
+    expect(directions).toEqual([
+      "column",
+      "row",
+      "column",
+      "row",
+      "column",
+      "column",
+    ]);
+  });
+
+  it("throws for media query without '@' character", () => {
+    const names = {
+      "layout:768px": "layout@768px",
+      "layout::768px": "layout@768px",
+      "layout.768px": "layout@768px",
+      "layout-768px": "layout@768px",
+      layout_768px: "layout@768px",
+      layout768px: "layout@768px",
+      "layout.active:768px": "layout.active@768px",
+      "layout:portrait": "layout@portrait",
+      "layout:hover:landscape": "layout:hover@landscape",
+      "layout:(min-height:1px)": "layout@(min-height:1px)",
+      "layout(min-height:1px)": "layout@(min-height:1px)",
+    };
+
+    for (const [name, expected] of Object.entries(names)) {
+      for (const template of [
+        `<template ${name}="row"></template>`,
+        `<template layout><div ${name}="row"></div></template>`,
+      ]) {
+        expect(() => html([template])(host))
+          .withContext(template)
+          .toThrowMatching(
+            (e) => e instanceof TypeError && e.message.endsWith(` ${expected}`),
+          );
+      }
+    }
+  });
+
+  it("throws for unsupported media query", () => {
+    const names = [
+      "layout@",
+      "layout@tablet",
+      "layout@hover:none",
+      "layout@min-height:1px",
+      "layout@portrait|",
+      "layout@portrait,768px",
+      "layout@portrait@768px",
+      "layout@768px@portrait",
+    ];
+
+    for (const name of names) {
+      for (const template of [
+        `<template ${name}="row"></template>`,
+        `<template layout><div ${name}="row"></div></template>`,
+      ]) {
+        expect(() => html([template])(host))
+          .withContext(template)
+          .toThrowError(TypeError, /^Unsupported layout media query/);
+      }
+    }
+  });
+
+  it("leaves validation of media query values to CSS", () => {
+    html`
+      <template layout>
+        <div layout="row" layout@768xp="grid"></div>
+        <div layout="row" layout@(unknown:1px)="grid"></div>
+        <div layout="row" layout@-1px="grid"></div>
+      </template>
+    `(host);
+
+    const displays = Array.from(host.children).map(
+      (el) => window.getComputedStyle(el).display,
+    );
+    expect(displays).toEqual(["flex", "flex", "grid"]);
+
+    expect(() =>
+      html`
+        <template layout>
+          <div layout@(min-height:1px="row"></div>
+        </template>
+      `(host),
+    ).toThrowMatching((e) => e instanceof DOMException);
+  });
+
+  it("does not throw for supported selectors and media queries", () => {
+    const names = [
+      "layout.col-2",
+      "layout.md\\:2",
+      "layout:hover",
+      "layout::before",
+      "layout:nth-child(2)",
+      "layout:not(.active):first-child@768px",
+      "layout[disabled]@portrait|(hover:none)",
+      "layout@0",
+      "layout@47.5em:.5rem|50svw",
+      "layout@calc(1em*20)|max(10em,200px)",
+      "layout@(prefers-reduced-motion):(min-height:calc(1em*20))",
+      "layout@(width<768px)|(1px<height<768px)",
+    ];
+
+    for (const name of names) {
+      for (const template of [
+        `<template ${name}="row"></template>`,
+        `<template layout><div ${name}="row"></div></template>`,
+      ]) {
+        expect(() => html([template])(host))
+          .withContext(template)
+          .not.toThrow();
+      }
+    }
+  });
+
+  describe("logs template when it throws", () => {
+    function expectLog(template, ...lines) {
+      const spy = spyOn(console, "error");
+
+      expect(() => template(host)).toThrow();
+      expect(spy).toHaveBeenCalledOnceWith(
+        ["Error while compiling template layout:", ...lines].join("\n"),
+      );
+    }
+
+    it("with marked attribute of the host element", () => {
+      expectLog(
+        html`
+          <template layout="row" layout@tablet="column">
+            <div></div>
+          </template>
+        `,
+        '| <template layout="row" layout@tablet="column">',
+        "-------------------------^^^^^^^^^^^^^",
+        "|   <div></div>",
+        "| </template>",
+      );
+    });
+
+    it("with marked attribute of the nested element", () => {
+      expectLog(
+        html`
+          <template layout>
+            <div layout="column"></div>
+            <div class="${"a"} ${"b"}" layout="col"></div>
+          </template>
+        `,
+        "| <template layout>",
+        '|   <div layout="column"></div>',
+        '|   <div class="${...} ${...}" layout="col"></div>',
+        "-------------------------------^^^^^^",
+        "| </template>",
+      );
+    });
+
+    it("with marked attribute containing uppercase characters", () => {
+      expectLog(
+        html`
+          <template layout>
+            <div layout:Portrait="row"></div>
+          </template>
+        `,
+        "| <template layout>",
+        '|   <div layout:Portrait="row"></div>',
+        "---------^^^^^^^^^^^^^^^",
+        "| </template>",
+      );
+    });
+
+    it("with marked attribute containing expression", () => {
+      expectLog(
+        html`
+          <template layout>
+            <div layout="row ${"gap"}"></div>
+          </template>
+        `,
+        "| <template layout>",
+        '|   <div layout="row ${...}"></div>',
+        "---------^^^^^^",
+        "| </template>",
+      );
+    });
+
+    it("with marked attribute containing multiline value", () => {
+      expectLog(
+        html`
+          <template layout>
+            <div
+              layout="
+                row
+                wrong
+              "
+            ></div>
+          </template>
+        `,
+        "| <template layout>",
+        "|   <div",
+        '|     layout="',
+        "------^^^^^^",
+        "|       row",
+        "|       wrong",
+        '|     "',
+        "|   ></div>",
+        "| </template>",
+      );
+    });
+
+    it("without mark for more than one root element", () => {
+      expectLog(
+        html`
+          <template layout="row">
+            <div></div>
+          </template>
+          <div></div>
+        `,
+        '| <template layout="row">',
+        "|   <div></div>",
+        "| </template>",
+        "| <div></div>",
+      );
+    });
+  });
+
+  it("ignores empty attributes", () => {
+    html`
+      <template layout="row" layout@tablet="">
+        <div layout layout@tablet=""></div>
+      </template>
+    `(host);
+
+    expect(window.getComputedStyle(host).display).toBe("flex");
+    expect(host.children[0].className).toBe("");
+  });
+
   it("supports css variables", () => {
     html`<template layout="row margin:--sm"></template>`(host);
     document.documentElement.style.setProperty("--sm", "4px");
@@ -454,6 +730,18 @@ describe("layout:", () => {
 
     const styles3 = window.getComputedStyle(host.children[3]);
     expect(styles3.overflow).toBe("hidden");
+  });
+
+  it("does not set custom properties for overflow:scroll rule", () => {
+    html`
+      <template layout>
+        <div layout="overflow:scroll"></div>
+      </template>
+    `(host);
+
+    const styles = window.getComputedStyle(host.children[0]);
+    expect(styles.overflowY).toBe("scroll");
+    expect(styles.getPropertyValue("--webkit-overflow-scrolling")).toBe("");
   });
 
   it("supports margin rules", () => {

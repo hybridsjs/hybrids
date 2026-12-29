@@ -6,7 +6,7 @@ It focuses only on "invisible" CSS rules, like display types, alignment, positio
 
 ## Usage
 
-Add a `<template layout></template>` element wrapper with at least one empty `layout` attribute to the root template of the component. The `<template>` element represents the host element, which can also be styled:
+To turn the engine on, wrap the content of the root template in a `<template>` element with a `layout` attribute, which can be empty. The `<template>` element represents the host element, so its rules apply to the component itself:
 
 ```js
 define({
@@ -19,7 +19,9 @@ define({
 });
 ```
 
-While the template compiles, a group of attributes (`layout*="..."`) containing layout rules resolves to a single unique class selector added to the element. Generated selectors are shared between all component instances (regardless of whether the Shadow DOM is used or not). If the browser supports Constructable Stylesheets, the generated CSS is added to a single global shared stylesheet, which makes the styling as fast as possible.
+The `<template>` must be the only root element. Nested templates use the engine automatically, so they do not need the wrapper.
+
+When the template compiles, all `layout*="..."` attributes of an element are replaced with a single unique class. The class is shared between all instances of the component, regardless of whether it uses the Shadow DOM. If the browser supports Constructable Stylesheets, the generated CSS is added to one global stylesheet, which makes the styling as fast as possible.
 
 ### Other Styles
 
@@ -40,15 +42,17 @@ define({
 });
 ```
 
+The rules set on the root `<template>` element have zero specificity, so they work as defaults. They can be overridden by the `:host` selector in the component styles, or by a `layout` attribute set on the component in the parent template.
+
 ## Compound Selectors
 
 ```html
-<div layout.selector=""></div>
+<div layout.selector="..."></div>
 ```
 
-The `layout` attribute name can be extended with any valid CSS selector that does not contain a space character.
+The `layout` attribute name can be extended with a CSS selector. HTML attribute names cannot contain whitespace, `/`, `=`, or `>`, so the selector cannot use them either. The HTML parser also converts attribute names to lowercase, so `layout.isActive` does not match the `isActive` class. Use lowercase class names and ids, e.g., `layout.is-active`.
 
-The value of the attribute does not support expressions, as the compilation process takes place before the function runs for the first time with arguments. However, the selector is added to the generated class selector, so the rules apply only when the conditions are met.
+The attribute value cannot contain expressions, because the rules are compiled only once, before the template is rendered with its arguments. To apply rules conditionally, use a selector. It is added to the generated class, so the rules apply only when the element matches it:
 
 ```js
 define({
@@ -73,7 +77,7 @@ define({
 });
 ```
 
-Any supported CSS selector can be used, like pseudo-classes, etc:
+Other CSS selectors, like pseudo-classes, can be used in the same way:
 
 ```html
 <div layout:first-child="margin:0"></div>
@@ -86,85 +90,113 @@ Any supported CSS selector can be used, like pseudo-classes, etc:
 <div layout="row gap" layout@768px="column gap:2"></div>
 ```
 
-Media queries are supported via the part following the `@` character. For convenience, the engine defaults to the `min-width` media query feature. The engine supports the following values:
+Add a media query after the `@` character. For convenience, a length without a feature name is used as the `min-width`. The engine supports the following values:
 
 * `portrait` - `@media (orientation: portrait)`
 * `landscape` - `@media (orientation: landscape)`
 * `hover` - `@media (hover: hover)`
 * `any-hover` - `@media (any-hover: hover)`
 * `print` - `@media print`
-* `[value]` - `@media (min-width: [value])`
+* `[length]` - `@media (min-width: [length])`
+* `([feature])` - `@media ([feature])`
+* `([feature]:[value])` - `@media ([feature]: [value])`
 
 ```html
 <div layout="row" layout@portrait="column gap:2" layout@landscape="row gap:3"></div>
 ```
 
-For more complex queries, use `|` character to create `AND` condition, and `:` to create `OR` condition:
+An unknown name, like `layout@tablet`, throws an error. Lengths and media features are passed to CSS as is, so an invalid one, like `768xp`, never matches.
+
+Use parentheses for any other [media feature](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media#media_features), the same way as in CSS, but without whitespace:
 
 ```html
-<div layout="row" layout@landscape|768px:1024px="column gap:2"></div>
+<div layout="row" layout@(min-height:1024px)="column gap:2"></div>
+<div layout="row" layout@(hover:none)="column gap:2"></div>
 ```
 
-The above example generates the following complex media query:
+> HTML attribute names cannot contain whitespace, `/`, `=`, or `>`, so a media query with any of these characters does not work. Write a ratio as a single number, e.g., `(min-aspect-ratio:1.5)`, and use the `min-` and `max-` prefixes instead of the range syntax.
+
+For more complex queries, use the `|` character to create an `AND` condition, and `:` (outside of the parentheses) to create an `OR` condition:
+
+```html
+<div layout="row" layout@landscape|768px:(min-height:1024px)="column gap:2"></div>
+```
+
+The above example generates the following media query:
 
 ```css
-@media (orientation: landscape) and (min-width: 768px), (min-width: 1024px) { ... }
+@media (orientation: landscape) and (min-width: 768px), (min-height: 1024px) { ... }
+```
+
+A media query can be combined with a selector, which must be placed before the `@` character:
+
+```html
+<div layout="row" layout.active@768px="column"></div>
+```
+
+Media queries do not increase the specificity of the rules, so the order of the attributes matters. Place the base `layout` attribute first, and then the media queries from the smallest to the largest `min-width`:
+
+```html
+<div layout="column" layout@768px="row" layout@1200px="row gap:3"></div>
 ```
 
 ## Arguments
 
-The attribute value contains a space-separated list of rules. The rules are applied in the order they appear in the attribute. Rules come with useful predefined arguments, but depending on the rule, they can take a list of arguments separated by the `:` character (without whitespace):
+The attribute value contains a space-separated list of rules, which are applied in the order they appear. Rules come with useful defaults, but many of them also take arguments, separated by the `:` character (without whitespace):
 
 ```html
 <div layout="column gap:3 items:center width:full:100px"></div>
 ```
 
-If the rule supports more than one argument, you can skip it by omitting the value. For instance, you can use:
+If a rule takes more than one argument, you can skip an argument by leaving it empty. For example, `gap::2` sets only the row gap, and `width::50%` sets only the minimum width:
 
 ```html
-<div layout="row::inline width::50%"></div>
+<div layout="row:wrap gap::2 width::50%"></div>
 ```
 
 ### Dimensions
 
-If the argument type is dimension, the engine maps it with the following order:
+If the type of the argument is a dimension, the engine maps the value in the following order:
 
-1. Predefined strings maps to corresponding values:
+1. Predefined names map to the corresponding values:
    * `min` -> `min-content`
    * `max` -> `max-content`
    * `fit` -> `fit-content`
    * `full` -> `100%`
-2. A number without the type suffix maps to the multiplication of `8px`:
+2. A number without a unit is multiplied by `8px`:
+   * `-1` -> `-8px`
    * `0` -> `0px`
    * `0.5` -> `4px`
    * `1` -> `8px`
    * `2` -> `16px`
    * `3` -> `24px`
    * ...
-3. Provided value is used as is.
+3. Any other value is used as is, e.g., `100px` or `50%`.
 
 ## CSS Variables
 
-Add the `--` prefix to use a CSS variable as an argument. The engine passes it as is, without processing, so the variable can represent a dynamic value that can be updated at runtime, or scoped to some subtree.
+To use a CSS variable as an argument, pass its name with the `--` prefix. The variable can represent a dynamic value that is updated at runtime, or scoped to some subtree:
 
 ```html
 <div layout="margin:--layout-spacing"></div>
 ```
 
+The above example generates `margin: var(--layout-spacing)`. The engine does not map the value of the variable, so it must be a valid CSS value, e.g., `16px` instead of `2`.
+
 ## Rules
 
-The following rules are supported by the engine:
+The following rules are supported by the engine. The tables describe arguments as `[name:type]`, where a `value` is used as is, and a `dimension` (or `dim.`) is mapped as described in the [Dimensions](#dimensions) section.
 
 ### Base
 
 | Rule     | Arguments     | Defaults | Properties                                                               |
 |----------|---------------|----------|--------------------------------------------------------------------------|
-| block    | [align:value] | block    | `display: block`<br>`text-align: [align]`                                |
-| inline   | ---           | ---      | `display: inline`<br>`display: [type]-inline`                            |
+| block    | [align:value] | ---      | `display: block`<br>`text-align: [align]`                                |
+| inline   | ---           | ---      | `display: inline`<br>`display: inline-[type]`                            |
 | contents | ---           | ---      | `display: contents`                                                      |
 | hidden   | ---           | ---      | `display: none`                                                          |
 
-The `inline` rule can be used after other display types to make the element inline with corresponding type:
+Use the `inline` rule after another display type to get its inline version, e.g., `row inline` sets `display: inline-flex`:
 
 ```html
 <div layout="block inline"></div>
@@ -174,45 +206,45 @@ The `inline` rule can be used after other display types to make the element inli
 
 ### Flexbox
 
-| Rule                                           | Arguments                | Defaults      | Properties                                   |
-|------------------------------------------------|--------------------------|---------------|----------------------------------------------|
-| row<br>row-reverse<br>column<br>column-reverse | [wrap:value]             | [type]:nowrap | `display: flex`<br>`flex-flow: type [wrap]`  |
-| grow                                           | [number:value]           | grow:1        | `flex-grow: [number]`                        |
-| shrink                                         | [number:value]           | shrink:1      | `flex-shrink: [number]`                      |
-| basis                                          | [size:dimension]         | ---           | `flex-basis: [size]`                         |
-| gap                                            | [column:dim.]:[row:dim.] | gap:1         | `column-gap: [column];`<br>`row-gap: [row];` |
-| order                                          | [number:value]           | order:0       | `order: [number]`                            |
+| Rule                                           | Arguments                | Defaults      | Properties                                                   |
+|------------------------------------------------|--------------------------|---------------|--------------------------------------------------------------|
+| row<br>row-reverse<br>column<br>column-reverse | [wrap:value]             | [type]:nowrap | `display: flex`<br>`flex-flow: [type] [wrap]`                |
+| grow                                           | [number:value]           | grow:1        | `flex-grow: [number]`                                        |
+| shrink                                         | [number:value]           | shrink:1      | `flex-shrink: [number]`                                      |
+| basis                                          | [size:dimension]         | ---           | `flex-basis: [size]`                                         |
+| gap                                            | [column:dim.]:[row:dim.] | gap:1         | `column-gap: [column]`<br>`row-gap: [row] \|\| [column]`     |
+| order                                          | [number:value]           | order:0       | `order: [number]`                                            |
 
 ### Grid
 
 | Rule  | Arguments                                 | Defaults | Properties                                                                                                                    |
 |-------|-------------------------------------------|----------|-------------------------------------------------------------------------------------------------------------------------------|
 | grid  | [columns]:[rows]:[autoFlow:value]:[dense] | grid:1   | `display: grid`<br>`grid-template-columns: [columns]`<br>`grid-template-rows: [rows]`<br>`grid-auto-flow: [autoFlow] [dense]` |
-| area  | [column:value]:[row:value]                | none     | `grid-column: span [number] \| [value]`<br>`grid-row: span [number] \| [value]`                                               |
-| gap   | [column:dimension]:[row:dimension]        | gap:1    | `column-gap: [column];`<br>`row-gap: [row];`                                                                                  |
-| order | [number:value]                            | order:0  | `order: [number];`                                                                                                            |
+| area  | [column:value]:[row:value]                | ---      | `grid-column: span [number] \| [value]`<br>`grid-row: span [number] \| [value]`                                               |
+| gap   | [column:dimension]:[row:dimension]        | gap:1    | `column-gap: [column]`<br>`row-gap: [row] \|\| [column]`                                                                      |
+| order | [number:value]                            | order:0  | `order: [number]`                                                                                                             |
 
 CSS Grid layout is very flexible, but to make it easier to use, the engine maps the `[columns]` and `[rows]` arguments with the following rules:
 
-* A number without a type suffix maps to `repeat([number], minmax(0, 1fr))`
-* Otherwise, the value follows the [dimension](#dimensions) type
-* Multiple rows/columns should be split with the `|` character, e.g.: `grid:1|min`
-* Complex rules should not use whitespace, e.g.: `grid:repeat(2,minmax(50%,1fr))`
+* An integer without a unit maps to `repeat([number], minmax(0, 1fr))`
+* Any other value is mapped as a [dimension](#dimensions)
+* Multiple columns or rows must be separated by the `|` character, e.g., `grid:1|min`
+* Complex values cannot contain whitespace, e.g., `grid:repeat(2,minmax(50%,1fr))`
 
-Use following examples as a reference:
+Use the following examples as a reference:
 
-* `grid:12` - `repeat(12, minmax(0, 1fr)))`
-* `grid:2|min|2` -> `repeat(2, minmax(0, 1fr) min-content repeat(2, minmax(0, 1fr)));`
-* `grid:2:100px|max` -> columns: `repeat(2, minmax(0, 1fr)))`, rows: `100px max-content`
+* `grid:12` -> `repeat(12, minmax(0, 1fr))`
+* `grid:2|min|2` -> `repeat(2, minmax(0, 1fr)) min-content repeat(2, minmax(0, 1fr))`
+* `grid:2:100px|max` -> columns: `repeat(2, minmax(0, 1fr))`, rows: `100px max-content`
 
 ### Alignment
 
-| Rule    | Arguments                    | Defaults      | Properties                                       |
-|---------|------------------------------|---------------|--------------------------------------------------|
-| items   | [align:value][justify:value] | items:start   | `place-items: [align] [justify]`                 |
-| content | [align:value][justify:value] | content:start | `place-content: [align] [justify]`               |
-| self    | [align:value][justify:value] | self:start    | `place-self: [align] [justify]`                  |
-| center  | ---                          | ---           | `place-items: center`<br>`place-content: center` |
+| Rule    | Arguments                     | Defaults      | Properties                                       |
+|---------|-------------------------------|---------------|--------------------------------------------------|
+| items   | [align:value]:[justify:value] | items:start   | `place-items: [align] [justify]`                 |
+| content | [align:value]:[justify:value] | content:start | `place-content: [align] [justify]`               |
+| self    | [align:value]:[justify:value] | self:start    | `place-self: [align] [justify]`                  |
+| center  | ---                           | ---           | `place-items: center`<br>`place-content: center` |
 
 ### Size
 
@@ -222,7 +254,7 @@ Use following examples as a reference:
 | width    | [base:dim.]:[min:dim.]:[max:dim.]                                      | ---                         | `width: [base]`<br>`min-width: [min]`<br>`max-width: [max]`<br>`box-sizing: border-box`      |
 | height   | [base:dim.]:[min:dim.]:[max:dim.]                                      | ---                         | `height: [base]`<br>`min-height: [min]`<br>`max-height: [max]`<br>`box-sizing: border-box`   |
 | ratio    | [value]                                                                | ---                         | `aspect-ratio: [value]`                                                                      |
-| overflow | [type:value]<br>[axis:value]:[type:value]                              | overflow:hidden             | `overflow: [type]`<br>`overflow-[axis]: [type]`<br>When `scroll` also:<br>`flex-grow: 1`<br>`flex-basis: 0`<br>`overscroll-behavior: contain`<br>`--webkit-overflow-scrolling: touch`  |
+| overflow | [type:value]<br>[axis:value]:[type:value]                              | overflow:hidden             | `overflow: [type]`<br>`overflow-[axis]: [type]`<br>When `scroll` also:<br>`flex-grow: 1`<br>`flex-basis: 0`<br>`overscroll-behavior: contain`  |
 | margin   | [v1:dim.]:[v2:dim.]:[v3:dim.]:[v4:dim.]<br>[side:value]:[v:dimension] | margin:1<br>margin:[side]:1 | `margin: [v1] [v2] [v3] [v4]`<br>`margin-[side]: [v]`                                         |
 | padding  | [v1:dim.]:[v2:dim.]:[v3:dim.]:[v4:dim.]<br>[side:value]:[v:dimension] | padding:1<br>padding:[side]:1 | `padding: [v1] [v2] [v3] [v4]`<br>`padding-[side]: [v]`                                     |
 
@@ -251,13 +283,15 @@ Use following examples as a reference:
 
 ### Transition API
 
+Use the `view` rule to set the name of the element for the [Transition API](/component-model/templates.md#transition-api):
+
 | Rule | Arguments     | Defaults | Properties                     |
 |------|---------------|----------|--------------------------------|
 | view | [name:value]  | ---      | `view-transition-name: [name]` |
 
 ## Generic Values
 
-You can extend the ruleset by using the special empty rule `::`. It generates a CSS property with a value set to a CSS variable based on its name. In other words, it allows you to use predefined design tokens that map to any CSS properties.
+You can extend the ruleset with the special empty rule `::`, which sets a CSS property to the value of a CSS variable. In other words, it allows you to use predefined design tokens with any CSS property. The property is always the second-to-last argument, and the name of the variable is built from all of the arguments joined by the `-` character:
 
 | Rule   | Arguments                       | Properties                    |
 |--------|--------------------------------|--------------------------------|
